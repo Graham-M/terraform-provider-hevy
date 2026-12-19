@@ -1,30 +1,8 @@
 # terraform-provider-hevy
 
-A Terraform provider for [Hevy](https://www.hevyapp.com), the workout app.
-Manage your routines as code.
-
-> **Status: feature-complete, not yet tested against the live Hevy API** and not
-> yet published to the Terraform Registry. To try it today, see
-> [TRYING.md](TRYING.md).
-
-What you get:
-
-| Kind | Names |
-|---|---|
-| Resources | `hevy_routine`, `hevy_routine_folder`, `hevy_pinned_note`, `hevy_body_measurement`, `hevy_exercise_template` (custom exercises) |
-| Data sources | `hevy_user`, `hevy_exercise_template`, `hevy_exercise_templates`, `hevy_routine_folder`, `hevy_exercise_history` |
-| Functions | `lb_to_kg`, `round_to`, `e1rm` (Epley), `progress` |
-
-Routines are checked at plan time against each exercise's type, so a duration
-set on a barbell lift fails before anything reaches Hevy.
-
-## Quickstart
-
-You need Hevy Pro for an API key: <https://developers.hevy.com/api-key>.
-
-```sh
-export HEVY_API_KEY=...   # never put the key in a .tf file
-```
+**Your workouts, as code.** Write a routine in Terraform, run
+`terraform apply`, and it's waiting in [Hevy](https://www.hevyapp.com) on your
+phone when you walk into the gym.
 
 ```hcl
 terraform {
@@ -33,33 +11,84 @@ terraform {
   }
 }
 
-provider "hevy" {}
+provider "hevy" {} # reads HEVY_API_KEY
 
-data "hevy_user" "me" {}
+locals {
+  upper_body = [
+    { exercise = "Bench Press (Barbell)", kg = 60, reps = 8 },
+    { exercise = "Bent Over Row (Barbell)", kg = 50, reps = 10 },
+    { exercise = "Overhead Press (Barbell)", kg = 35, reps = 8 },
+    { exercise = "Lateral Raise (Dumbbell)", kg = 8, reps = 15 },
+  ]
+}
 
-data "hevy_exercise_template" "bench" {
-  title = "Bench Press (Barbell)"
+data "hevy_exercise_template" "lift" {
+  for_each = toset(local.upper_body[*].exercise)
+  title    = each.value
+}
+
+resource "hevy_routine" "upper_body" {
+  title = "Upper Body"
+
+  dynamic "exercise" {
+    for_each = local.upper_body
+    content {
+      exercise_template_id = data.hevy_exercise_template.lift[exercise.value.exercise].id
+      rest_seconds         = 90
+
+      dynamic "set" {
+        for_each = range(3) # 3 working sets
+        content {
+          type      = "normal"
+          weight_kg = exercise.value.kg
+          reps      = exercise.value.reps
+        }
+      }
+    }
+  }
 }
 ```
 
-See [docs/](docs/) for the full reference.
+That's a whole upper-body session: four lifts, three working sets each.
+Next week, change `60` to `62.5`. `terraform plan` shows you exactly what moves,
+and `terraform apply` puts it on your phone. Your training plan gets a git
+history, code review and a rollback button.
 
-## A week of training with Terragrunt
+## Try it
 
-[`examples/terragrunt-week`](examples/terragrunt-week) is one Terragrunt unit
-per weekday (Sunday is a rest day with `count = 0`), plus a `live/deload` copy
-of the whole week at 60% intensity with weights rounded to 2.5 kg plates:
+1. Get a Hevy API key (needs Hevy Pro): <https://developers.hevy.com/api-key>
+2. Save the example above as `main.tf`, then:
 
 ```sh
-cd examples/terragrunt-week/live/prod
-terragrunt run --all plan
+export HEVY_API_KEY=...   # never put the key in a .tf file
+terraform init
+terraform apply
 ```
 
-Progression comes from your own history:
+3. Open Hevy. "Upper Body" is in your routines.
+
+Exercises are looked up by their Hevy name, so you never copy an ID. A typo
+fails the plan and suggests the closest names. Every set is also checked
+against the exercise's type before anything is sent, so a timed set on a
+barbell lift is caught at `plan`, not in the gym.
+
+> **Status:** early. Reading and planning are tested against the live Hevy API;
+> creating and updating so far only against a fake. Not yet on the Terraform
+> Registry, so for now build it from source: see [TRYING.md](TRYING.md).
+
+## What else it can do
+
+| Kind | Names |
+|---|---|
+| Resources | `hevy_routine`, `hevy_routine_folder`, `hevy_pinned_note`, `hevy_body_measurement`, `hevy_exercise_template` (custom exercises) |
+| Data sources | `hevy_user`, `hevy_exercise_template`, `hevy_exercise_templates`, `hevy_routine_folder`, `hevy_exercise_history` |
+| Functions | `lb_to_kg`, `round_to`, `e1rm` (Epley), `progress` |
+
+Progressive overload from your own logged workouts:
 
 ```hcl
 data "hevy_exercise_history" "bench" {
-  exercise_template_id = data.hevy_exercise_template.bench.id
+  exercise_template_id = data.hevy_exercise_template.lift["Bench Press (Barbell)"].id
 }
 
 locals {
@@ -68,6 +97,10 @@ locals {
   )
 }
 ```
+
+Want a whole week, with a deload copy at 60%? See
+[`examples/terragrunt-week`](examples/terragrunt-week). Full reference:
+[docs/](docs/).
 
 ## Authentication
 
