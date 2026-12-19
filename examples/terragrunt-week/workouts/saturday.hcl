@@ -30,7 +30,7 @@ locals {
       title        = "Mountain Climber"
       rest_seconds = 45
       sets = [
-        { duration_seconds = 40, repeat = 4 },
+        { reps = 30, repeat = 4 }, # Hevy logs Mountain Climber as reps_only
       ]
     },
   ]
