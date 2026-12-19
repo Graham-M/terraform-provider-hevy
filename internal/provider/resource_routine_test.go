@@ -529,14 +529,19 @@ func TestRoutineValidationErrors(t *testing.T) {
       duration_seconds = 30
     }
   }`, `(?s)Routine "Bad Day".*exercise 1.*Bench Press \(Barbell\).*weight_reps.*set 2.*duration_seconds is not used`},
-		{"missing reps", `
+		{"reps and rep_range together", `
   exercise {
     exercise_template_id = "TEST0004"
     set {
       type      = "normal"
       weight_kg = 10
+      reps      = 8
+      rep_range {
+        start = 8
+        end   = 12
+      }
     }
-  }`, `(?s)Routine "Bad Day".*exercise 1.*Bicep Curl \(Dumbbell\).*set 1.*reps \(or rep_range\) is required`},
+  }`, `(?s)Routine "Bad Day".*exercise 1.*Bicep Curl \(Dumbbell\).*set 1.*reps and rep_range cannot both be set`},
 		{"weight on a duration exercise, second exercise", `
   exercise {
     exercise_template_id = "TEST0001"
@@ -554,21 +559,6 @@ func TestRoutineValidationErrors(t *testing.T) {
       weight_kg        = 5
     }
   }`, `(?s)exercise 2.*Plank.*type "duration".*set 1.*weight_kg is not used`},
-		{"missing duration", `
-  exercise {
-    exercise_template_id = "TEST0006"
-    set {
-      type = "normal"
-    }
-  }`, `(?s)Plank.*set 1.*duration_seconds is required`},
-		{"distance_duration needs both", `
-  exercise {
-    exercise_template_id = "TEST0007"
-    set {
-      type             = "normal"
-      duration_seconds = 600
-    }
-  }`, `(?s)Running \(Treadmill\).*set 1.*distance_meters is required`},
 		{"rep_range on a duration exercise", `
   exercise {
     exercise_template_id = "TEST0006"

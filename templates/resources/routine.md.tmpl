@@ -19,22 +19,22 @@ description: |-
 
 ## Plan-time validation
 
-The provider looks up each exercise template and checks every set against its exercise type, so a mistake such as a `duration_seconds` on a `weight_reps` exercise fails `terraform plan` (naming the routine, exercise and set) rather than at apply time. An unknown exercise template ID is an error too.
+The provider looks up each exercise template and checks every set against its exercise type, so a field that does not belong to the type, such as a `duration_seconds` on a `weight_reps` exercise fails `terraform plan` (naming the routine, exercise and set) rather than at apply time. An unknown exercise template ID is an error too.
 
-| Exercise type | Required in every set | Not allowed |
+| Exercise type | Allowed set fields | Not allowed |
 |---|---|---|
-| `bodyweight_assisted_reps` | weight_kg, reps (or rep_range) | distance_meters, duration_seconds, custom_metric |
-| `bodyweight_reps` | reps (or rep_range) | weight_kg, distance_meters, duration_seconds, custom_metric |
+| `bodyweight_assisted_reps` | weight_kg, reps or rep_range | distance_meters, duration_seconds, custom_metric |
+| `bodyweight_reps` | reps or rep_range | weight_kg, distance_meters, duration_seconds, custom_metric |
 | `distance_duration` | distance_meters, duration_seconds | weight_kg, reps, custom_metric |
 | `duration` | duration_seconds | weight_kg, reps, distance_meters, custom_metric |
 | `floors_duration` | duration_seconds, custom_metric | weight_kg, reps, distance_meters |
-| `reps_only` | reps (or rep_range) | weight_kg, distance_meters, duration_seconds, custom_metric |
+| `reps_only` | reps or rep_range | weight_kg, distance_meters, duration_seconds, custom_metric |
 | `short_distance_weight` | weight_kg, distance_meters | reps, duration_seconds, custom_metric |
 | `steps_duration` | duration_seconds, custom_metric | weight_kg, reps, distance_meters |
 | `weight_duration` | weight_kg, duration_seconds | reps, distance_meters, custom_metric |
-| `weight_reps` | weight_kg, reps (or rep_range) | distance_meters, duration_seconds, custom_metric |
+| `weight_reps` | weight_kg, reps or rep_range | distance_meters, duration_seconds, custom_metric |
 
-`rep_range` is only allowed where `reps` is. Exercise types not in this table are not checked, and neither are values that are not known until apply (they are checked again when Terraform plans just before applying).
+Nothing is required: a routine often leaves the weight (or reps, or duration) blank to be filled in during the workout, or uses `rep_range` instead of `reps`. The table only forbids fields that do not belong to the exercise type. For the rep-based types give `reps` or `rep_range`, not both; `rep_range` is not allowed where `reps` is not. Exercise types not in this table are not checked, and neither are values that are not known until apply (they are checked again when Terraform plans just before applying).
 
 ## How updates and drift work
 
