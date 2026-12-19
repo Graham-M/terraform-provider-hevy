@@ -14,24 +14,33 @@ terraform {
 provider "hevy" {} # reads HEVY_API_KEY
 
 locals {
-  upper_body = [
-    { exercise = "Bench Press (Barbell)", kg = 60, reps = 8 },
-    { exercise = "Bent Over Row (Barbell)", kg = 50, reps = 10 },
-    { exercise = "Overhead Press (Barbell)", kg = 35, reps = 8 },
-    { exercise = "Lateral Raise (Dumbbell)", kg = 8, reps = 15 },
-  ]
+  routines = {
+    "Upper Body" = [
+      { exercise = "Bench Press (Barbell)", kg = 60, reps = 8 },
+      { exercise = "Bent Over Row (Barbell)", kg = 50, reps = 10 },
+      { exercise = "Overhead Press (Barbell)", kg = 35, reps = 8 },
+      { exercise = "Lateral Raise (Dumbbell)", kg = 8, reps = 15 },
+    ]
+    "Lower Body" = [
+      { exercise = "Squat (Barbell)", kg = 80, reps = 6 },
+      { exercise = "Romanian Deadlift (Barbell)", kg = 70, reps = 10 },
+      { exercise = "Leg Press (Machine)", kg = 120, reps = 12 },
+      { exercise = "Standing Calf Raise (Machine)", kg = 40, reps = 15 },
+    ]
+  }
 }
 
 data "hevy_exercise_template" "lift" {
-  for_each = toset(local.upper_body[*].exercise)
+  for_each = toset(flatten([for lifts in values(local.routines) : lifts[*].exercise]))
   title    = each.value
 }
 
-resource "hevy_routine" "upper_body" {
-  title = "Upper Body"
+resource "hevy_routine" "this" {
+  for_each = local.routines
+  title    = each.key
 
   dynamic "exercise" {
-    for_each = local.upper_body
+    for_each = each.value
     content {
       exercise_template_id = data.hevy_exercise_template.lift[exercise.value.exercise].id
       rest_seconds         = 90
@@ -49,8 +58,9 @@ resource "hevy_routine" "upper_body" {
 }
 ```
 
-That's a whole upper-body session: four lifts, three working sets each.
-Next week, change `60` to `62.5`. `terraform plan` shows you exactly what moves,
+That's a two-day split: each routine is a list of lifts with a weight and
+reps, and three working sets each. Add a day by adding a key. Next week,
+change the bench from `60` to `62.5`. `terraform plan` shows you exactly what moves,
 and `terraform apply` puts it on your phone. Your training plan gets a git
 history, code review and a rollback button.
 
@@ -65,7 +75,7 @@ terraform init
 terraform apply
 ```
 
-3. Open Hevy. "Upper Body" is in your routines.
+3. Open Hevy. "Upper Body" and "Lower Body" are in your routines.
 
 Exercises are looked up by their Hevy name, so you never copy an ID. A typo
 fails the plan and suggests the closest names. Every set is also checked
