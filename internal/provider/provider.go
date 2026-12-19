@@ -182,7 +182,11 @@ func (p *hevyProvider) DataSources(context.Context) []func() datasource.DataSour
 	}
 }
 
-func (p *hevyProvider) Resources(context.Context) []func() resource.Resource { return nil }
+func (p *hevyProvider) Resources(context.Context) []func() resource.Resource {
+	return []func() resource.Resource{
+		NewPinnedNoteResource,
+	}
+}
 
 func valueOrEnv(v types.String, env string) string {
 	if !v.IsNull() && v.ValueString() != "" {
