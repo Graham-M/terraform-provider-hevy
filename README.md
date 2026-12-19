@@ -3,10 +3,7 @@
 A Terraform provider for [Hevy](https://www.hevyapp.com), the workout app.
 Manage your routines as code.
 
-> **Status: early development.** Milestone 1: the API client and three read-only
-> data sources (`hevy_user`, `hevy_exercise_template`, `hevy_exercise_templates`).
-> Routines, folders, pinned notes and OAuth come next. Not yet published to
-> the Terraform Registry.
+> **Status: early development.** Not yet published to the Terraform Registry.
 
 ## Quickstart
 
@@ -33,6 +30,43 @@ data "hevy_exercise_template" "bench" {
 ```
 
 See [docs/](docs/) for the provider and data source reference.
+
+## Authentication
+
+Exactly one of these must be configured.
+
+**API key** (simplest; needs Hevy Pro). Set `HEVY_API_KEY` (or `api_key`). It is
+sent as the `api-key` header.
+
+**OAuth** (any Hevy account; what you want for CI or sharing). Hevy's OAuth
+needs a client secret, which must not ship in a binary, so a small
+[Cloudflare Worker](auth-worker/README.md) that you deploy holds it.
+
+```sh
+# one-time: sign in. Opens your browser; tokens go to ~/.config/hevy/token.json (mode 0600).
+export HEVY_CLIENT_ID=...                  # public ID of your Hevy OAuth app
+export HEVY_AUTH_URL=https://hevy-auth.example.workers.dev
+go run ./cmd/hevy-login
+
+# then, with no api_key set:
+terraform plan                             # uses ~/.config/hevy/token.json
+```
+
+```hcl
+provider "hevy" {
+  token_file = "~/.config/hevy/token.json" # default; or HEVY_TOKEN_FILE
+  auth_url   = "https://hevy-auth.example.workers.dev" # or HEVY_AUTH_URL
+}
+```
+
+Hevy access tokens last an hour and refresh tokens are single use. The provider
+refreshes the token (through the worker's `/refresh`) when under five minutes
+remain, and rewrites the token file atomically. It does so under an exclusive
+file lock (`<token_file>.lock`), so `terragrunt run --all` can start many
+provider processes at once and only one refreshes; the rest pick up the result.
+A 401 mid-run triggers one refresh and one retry. If a refresh is ever rejected,
+run `hevy-login` again. Treat `token.json` like a password; the provider
+refuses to read it if group or others can read it.
 
 ## Things the Hevy API cannot do
 
