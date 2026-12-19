@@ -160,8 +160,14 @@ always warns:
   Hevy doesn't let you delete leg day. You may skip it at your own risk.
 - `abandon`: the object is only removed from Terraform state.
 
-Other resources with no delete are always abandoned. Practise with a throwaway
-title prefix: anything you create stays in your account.
+Other resources with no delete are always abandoned. To get rid of something
+completely, delete it in the Hevy app: the renamed `[destroyed]` routines are
+easy to find there.
+
+Deleting in the app works the other way round too. If you delete a routine
+Terraform still manages, the next `terraform plan` notices it is gone and
+`terraform apply` creates it again (with a new ID), so your config stays the
+source of truth.
 
 ## Secrets
 

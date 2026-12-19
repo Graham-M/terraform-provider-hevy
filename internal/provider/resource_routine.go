@@ -80,6 +80,7 @@ func (*routineResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"~> **The Hevy API cannot delete routines.** What `terraform destroy` does is set by the provider's `destroy_mode`: " +
 			"`rename` (the default) renames the routine with a `" + strings.TrimSpace(DestroyedPrefix) + "` prefix, `abandon` only removes it from state. " +
 			"Either way a warning is shown and the routine stays in your Hevy account until you delete it in the app.\n\n" +
+			"If you delete a managed routine in the Hevy app, the next plan notices it is gone and apply creates it again with a new ID.\n\n" +
 			"Sets are checked against the exercise type at plan time, see Plan-time validation below.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -550,7 +551,7 @@ func (r *routineResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 	resp.Diagnostics.AddWarning("Routine was renamed, not deleted",
 		"Hevy doesn't let you delete leg day. It has been renamed. You may skip it at your own risk.\n\n"+
-			fmt.Sprintf("Routine %s is now titled %q in Hevy and has been removed from Terraform state.", id, DestroyedPrefix+strings.TrimPrefix(title, DestroyedPrefix)))
+			fmt.Sprintf("Routine %s is now titled %q in Hevy and has been removed from Terraform state. To remove it completely, delete it in the Hevy app.", id, DestroyedPrefix+strings.TrimPrefix(title, DestroyedPrefix)))
 }
 
 func (*routineResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

@@ -4,6 +4,7 @@ subcategory: ""
 description: |-
   A workout routine in the Hevy app: an ordered list of exercises, each with an ordered list of sets.
   ~> The Hevy API cannot delete routines. What terraform destroy does is set by the provider's destroy_mode: rename (the default) renames the routine with a [destroyed] prefix, abandon only removes it from state. Either way a warning is shown and the routine stays in your Hevy account until you delete it in the app.
+  If you delete a managed routine in the Hevy app, the next plan notices it is gone and apply creates it again with a new ID.
   Sets are checked against the exercise type at plan time, see Plan-time validation below.
 ---
 
@@ -12,6 +13,8 @@ description: |-
 A workout routine in the Hevy app: an ordered list of exercises, each with an ordered list of sets.
 
 ~> **The Hevy API cannot delete routines.** What `terraform destroy` does is set by the provider's `destroy_mode`: `rename` (the default) renames the routine with a `[destroyed]` prefix, `abandon` only removes it from state. Either way a warning is shown and the routine stays in your Hevy account until you delete it in the app.
+
+If you delete a managed routine in the Hevy app, the next plan notices it is gone and apply creates it again with a new ID.
 
 Sets are checked against the exercise type at plan time, see Plan-time validation below.
 
