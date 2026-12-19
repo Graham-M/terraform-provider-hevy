@@ -85,6 +85,10 @@ output "e1rm"     { value = provider::hevy::e1rm(100, 5) }
 output "single"   { value = provider::hevy::e1rm(140, 1) }
 output "up"       { value = provider::hevy::progress(100, 2.5, true) }
 output "hold"     { value = provider::hevy::progress(100, 2.5, false) }
+output "float_noise" { value = provider::hevy::round_to(45 * 0.6, 2.5) }
+output "float_noise_lb" { value = provider::hevy::lb_to_kg(45 * 0.6) }
+output "float_noise_e1rm" { value = provider::hevy::e1rm(45 * 0.6, 5) }
+output "float_noise_progress" { value = provider::hevy::progress(45 * 0.6, 0.1 * 3, true) }
 output "chained"  { value = provider::hevy::round_to(provider::hevy::progress(provider::hevy::lb_to_kg(135), 2.5, true), 2.5) }
 `,
 			Check: resource.ComposeAggregateTestCheckFunc(
@@ -95,6 +99,11 @@ output "chained"  { value = provider::hevy::round_to(provider::hevy::progress(pr
 				resource.TestCheckOutput("up", "102.5"),
 				resource.TestCheckOutput("hold", "100"),
 				resource.TestCheckOutput("chained", "62.5"),
+				// 45*0.6 is not exactly representable; Terraform must still hand it over.
+				resource.TestCheckOutput("float_noise", "27.5"),
+				resource.TestCheckOutput("float_noise_lb", "12.24699399"),
+				resource.TestCheckOutput("float_noise_e1rm", "31.5"),
+				resource.TestCheckOutput("float_noise_progress", "27.3"),
 			),
 		}},
 	})
