@@ -1,12 +1,15 @@
 package fakehevy
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 )
 
 // Template is an exercise template. Custom templates created through the API
-// can never be deleted (milestone 5 adds the POST route).
+// can never be deleted (there is no DELETE route).
 type Template struct {
 	ID                    string   `json:"id"`
 	Title                 string   `json:"title"`
@@ -53,6 +56,7 @@ func ManyTemplates(n int) []Template {
 }
 
 func (s *Server) templateRoutes() {
+	s.createTemplateRoute()
 	// Real API: default and maximum pageSize are both 100.
 	s.mux.HandleFunc("GET /v1/exercise_templates", func(w http.ResponseWriter, r *http.Request) {
 		page, size, ok := pageParams(w, r, 100, 100)
@@ -80,5 +84,78 @@ func (s *Server) templateRoutes() {
 			}
 		}
 		writeError(w, http.StatusNotFound, "Exercise template not found")
+	})
+}
+
+// Templates returns a copy of every template.
+func (s *Server) Templates() []Template {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Template(nil), s.templates...)
+}
+
+// Enums of the OpenAPI document (CustomExerciseType, EquipmentCategory, MuscleGroup).
+var (
+	customExerciseTypes = []string{"weight_reps", "reps_only", "bodyweight_reps", "bodyweight_assisted_reps", "duration", "weight_duration", "distance_duration", "short_distance_weight"}
+	equipmentCategories = []string{"none", "barbell", "dumbbell", "kettlebell", "machine", "plate", "resistance_band", "suspension", "other"}
+	muscleGroups        = []string{"abdominals", "shoulders", "biceps", "triceps", "forearms", "quadriceps", "hamstrings", "calves", "glutes", "abductors", "adductors", "lats", "upper_back", "traps", "lower_back", "chest", "cardio", "neck", "full_body", "other"}
+)
+
+// createTemplateRoute: POST /v1/exercise_templates. Body
+// {"exercise": {title, exercise_type, equipment_category, muscle_group,
+// other_muscles}} validated against the OpenAPI enums (400). The response is
+// {"id": <integer>} as documented (a string with WithStringTemplateIDs).
+// Duplicate titles are allowed, as nothing in the document forbids them.
+func (s *Server) createTemplateRoute() {
+	s.mux.HandleFunc("POST /v1/exercise_templates", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Exercise *struct {
+				Title             string   `json:"title"`
+				ExerciseType      string   `json:"exercise_type"`
+				EquipmentCategory string   `json:"equipment_category"`
+				MuscleGroup       string   `json:"muscle_group"`
+				OtherMuscles      []string `json:"other_muscles"`
+			} `json:"exercise"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Exercise == nil {
+			writeError(w, http.StatusBadRequest, "Invalid request body")
+			return
+		}
+		e := body.Exercise
+		ok := e.Title != "" && slices.Contains(customExerciseTypes, e.ExerciseType) &&
+			slices.Contains(equipmentCategories, e.EquipmentCategory) && slices.Contains(muscleGroups, e.MuscleGroup)
+		for _, m := range e.OtherMuscles {
+			ok = ok && slices.Contains(muscleGroups, m)
+		}
+		if !ok {
+			writeError(w, http.StatusBadRequest, "Invalid request body")
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		custom := 0
+		for _, t := range s.templates {
+			if t.IsCustom {
+				custom++
+			}
+		}
+		if s.customLimit > 0 && custom >= s.customLimit {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "exceeds-custom-exercise-limit",
+				"message": "Free accounts are limited to 7 custom exercises. Upgrade to Hevy Pro (https://hevy.com/plans) to create more."})
+			return
+		}
+		s.nextCustom++
+		id := 9000 + s.nextCustom
+		other := e.OtherMuscles
+		if other == nil {
+			other = []string{}
+		}
+		s.templates = append(s.templates, Template{ID: strconv.Itoa(id), Title: e.Title, Type: e.ExerciseType, PrimaryMuscleGroup: e.MuscleGroup,
+			SecondaryMuscleGroups: other, Equipment: e.EquipmentCategory, IsCustom: true})
+		var out any = id
+		if s.stringIDs {
+			out = strconv.Itoa(id)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"id": out})
 	})
 }

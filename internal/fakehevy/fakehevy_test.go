@@ -181,3 +181,52 @@ func TestRoutineListPagination(t *testing.T) {
 		t.Errorf("pageSize 11: %d, want 400 (max 10)", code)
 	}
 }
+
+func status(t *testing.T, f *fakehevy.Server, method, path, body string) int {
+	t.Helper()
+	c, _ := send(t, f, method, path, body)
+	return c
+}
+
+func TestBodyMeasurementSemantics(t *testing.T) {
+	f := fakehevy.New(t)
+	if c := status(t, f, "POST", "/v1/body_measurements", `{"date":"2024-01-02","weight_kg":80}`); c != 201 {
+		t.Fatalf("create: %d", c)
+	}
+	if c := status(t, f, "POST", "/v1/body_measurements", `{"date":"2024-01-02"}`); c != 409 {
+		t.Errorf("duplicate date: %d, want 409", c)
+	}
+	for _, body := range []string{`{}`, `{"date":"yesterday"}`, `{"date":"2024-01-03","weight_kg":"heavy"}`, `nope`} {
+		if c := status(t, f, "POST", "/v1/body_measurements", body); c != 400 {
+			t.Errorf("%s: %d, want 400", body, c)
+		}
+	}
+	if c := status(t, f, "DELETE", "/v1/body_measurements/2024-01-02", ""); c != 405 {
+		t.Errorf("DELETE: %d, want 405 (the API has none)", c)
+	}
+	if c := status(t, f, "PUT", "/v1/body_measurements/2030-01-01", `{}`); c != 404 {
+		t.Errorf("PUT missing: %d", c)
+	}
+	if status(t, f, "PUT", "/v1/body_measurements/2024-01-02", `{"waist":70}`) != 200 {
+		t.Fatal("put")
+	}
+	if m := f.BodyMeasurements(); len(m) != 1 || m[0].WeightKg != nil || *m[0].Waist != 70 {
+		t.Errorf("PUT should overwrite all fields: %+v", m)
+	}
+}
+
+func TestCustomTemplateValidation(t *testing.T) {
+	f := fakehevy.New(t)
+	ok := `{"exercise":{"title":"A","exercise_type":"duration","equipment_category":"none","muscle_group":"other","other_muscles":["chest"]}}`
+	if c := status(t, f, "POST", "/v1/exercise_templates", ok); c != 200 {
+		t.Fatalf("valid: %d", c)
+	}
+	for _, bad := range []string{`{}`, `{"exercise":{"title":""}}`, strings.Replace(ok, `"duration"`, `"cardio"`, 1), strings.Replace(ok, `"chest"`, `"toes"`, 1)} {
+		if c := status(t, f, "POST", "/v1/exercise_templates", bad); c != 400 {
+			t.Errorf("%s: %d, want 400", bad, c)
+		}
+	}
+	if c := status(t, f, "DELETE", "/v1/exercise_templates/9001", ""); c != 405 {
+		t.Errorf("DELETE: %d, want 405", c)
+	}
+}

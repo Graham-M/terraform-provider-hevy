@@ -45,6 +45,11 @@ type Server struct {
 	notes         []PinnedNote
 	folders       []Folder
 	routines      []Routine
+	measurements  map[string]BodyMeasurement
+	history       map[string][]HistoryEntry
+	nextCustom    int
+	stringIDs     bool
+	customLimit   int
 	nextNote      int
 	nextFolder    int
 	nextRoutine   int
@@ -73,6 +78,15 @@ func WithAPIKey(k string) Option { return func(s *Server) { s.apiKey = k } }
 // WithBearer makes the server also accept "Authorization: Bearer <t>" when
 // ok(t) is true (OAuth tests; see AuthWorker.ValidAccess).
 func WithBearer(ok func(string) bool) Option { return func(s *Server) { s.bearerOK = ok } }
+
+// WithStringTemplateIDs makes POST /v1/exercise_templates answer {"id": "<id>"}
+// (a JSON string) instead of the documented integer, to exercise both.
+func WithStringTemplateIDs() Option { return func(s *Server) { s.stringIDs = true } }
+
+// WithCustomExerciseLimit makes POST /v1/exercise_templates answer 403
+// (exceeds-custom-exercise-limit) once n custom templates exist (free
+// accounts: 7).
+func WithCustomExerciseLimit(n int) Option { return func(s *Server) { s.customLimit = n } }
 
 // WithUser replaces the default user.
 func WithUser(u User) Option { return func(s *Server) { s.user = u } }
@@ -106,6 +120,8 @@ func (s *Server) routes() {
 	s.pinnedNoteRoutes()
 	s.folderRoutes()
 	s.routineRoutes()
+	s.measurementRoutes()
+	s.historyRoutes()
 }
 
 // Requests returns a copy of every request seen so far.
