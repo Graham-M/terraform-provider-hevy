@@ -44,12 +44,12 @@ func TestProviderEnvAPIKeyAndTokenFileConflict(t *testing.T) {
 	configCase(t, `provider "hevy" { base_url = "`+f.URL+`" }`, `Conflicting\s+Hevy\s+credentials`)
 }
 
-func TestProviderTokenFileNotImplementedYet(t *testing.T) {
+func TestProviderTokenFileMissingFile(t *testing.T) {
 	f := fakehevy.New(t)
 	configCase(t, `provider "hevy" {
   token_file = "/nonexistent/token.json"
   base_url   = "`+f.URL+`"
-}`, `OAuth\s+is\s+not\s+implemented\s+yet`)
+}`, `Cannot\s+read\s+the\s+OAuth\s+token\s+file`)
 }
 
 func TestProviderInvalidDestroyMode(t *testing.T) {

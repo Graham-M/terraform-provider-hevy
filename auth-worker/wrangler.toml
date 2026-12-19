@@ -1,0 +1,15 @@
+# No secrets in this file. The client secret is a Worker secret:
+#
+#   npx wrangler secret put HEVY_CLIENT_SECRET
+#
+# HEVY_CLIENT_ID is public (it is in every authorize URL), so it may live here.
+name = "hevy-auth"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+HEVY_CLIENT_ID = "REPLACE_WITH_YOUR_PUBLIC_CLIENT_ID"
+
+# The worker handles OAuth tokens: keep Cloudflare from recording requests.
+[observability]
+enabled = false

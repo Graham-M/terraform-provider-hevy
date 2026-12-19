@@ -30,3 +30,4 @@ internal/hevy/openapi.fixed.json
 .vscode/
 *.swp
 .DS_Store
+/hevy-login

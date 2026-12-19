@@ -22,7 +22,16 @@ func TestMain(m *testing.M) {
 	for _, k := range []string{EnvAPIKey, EnvTokenFile, EnvAuthURL, EnvBaseURL} {
 		_ = os.Unsetenv(k)
 	}
-	os.Exit(m.Run())
+	// An empty HOME so the default token file (~/.config/hevy/token.json)
+	// can never be a developer's real one.
+	home, err := os.MkdirTemp("", "hevy-provider-test-home-")
+	if err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("HOME", home)
+	code := m.Run()
+	_ = os.RemoveAll(home)
+	os.Exit(code)
 }
 
 // loopbackOnly refuses to dial anything that is not 127.0.0.0/8 or ::1, so

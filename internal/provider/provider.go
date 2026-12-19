@@ -5,6 +5,8 @@ import (
 	"context"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -71,8 +73,8 @@ func (p *hevyProvider) Metadata(_ context.Context, _ provider.MetadataRequest, r
 func (p *hevyProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manage [Hevy](https://www.hevyapp.com) workout routines as code.\n\n" +
-			"Authenticate with a personal API key (`api_key`, needs Hevy Pro) or, in a later release, " +
-			"with an OAuth token cache (`token_file`). Exactly one of the two must be given.\n\n" +
+			"Authenticate with a personal API key (`api_key`, needs Hevy Pro) or with an OAuth token cache " +
+			"(`token_file`, written by `hevy-login`). Exactly one of the two must be given.\n\n" +
 			"~> **The Hevy API has no DELETE** for routines, routine folders, custom exercise templates or " +
 			"body measurements. See `destroy_mode`.",
 		Attributes: map[string]schema.Attribute{
@@ -86,13 +88,15 @@ func (p *hevyProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp 
 			"token_file": schema.StringAttribute{
 				Optional: true,
 				MarkdownDescription: "Path to the OAuth token cache written by `hevy-login` " +
-					"(default `~/.config/hevy/token.json` once OAuth is supported). May also be set with `" + EnvTokenFile + "`. " +
-					"**OAuth is not implemented yet**: setting this currently produces an error. Mutually exclusive with `api_key`.",
+					"(default `~/.config/hevy/token.json`, used when no `api_key` is set). May also be set with `" + EnvTokenFile + "`. " +
+					"The provider refreshes the access token in this file under a file lock, so many provider processes can share it. " +
+					"Mutually exclusive with `api_key`.",
 			},
 			"auth_url": schema.StringAttribute{
 				Optional: true,
-				MarkdownDescription: "Base URL of the auth worker that refreshes OAuth tokens. May also be set with `" + EnvAuthURL + "`. " +
-					"Only used together with `token_file`; OAuth is not implemented yet.",
+				MarkdownDescription: "Base URL of the auth worker (see `auth-worker/`) that refreshes OAuth tokens; " +
+					"the provider POSTs to `<auth_url>/refresh`. Must be https. May also be set with `" + EnvAuthURL + "`. " +
+					"Only used together with `token_file`.",
 			},
 			"base_url": schema.StringAttribute{
 				Optional: true,
@@ -140,6 +144,15 @@ func (p *hevyProvider) Configure(ctx context.Context, req provider.ConfigureRequ
 		destroyMode = DestroyModeRename
 	}
 
+	// A token_file counts as "set" only when given explicitly; the default
+	// path (~/.config/hevy/token.json) is used only when no api_key is set.
+	if apiKey == "" && tokenFile == "" {
+		if def, err := hevy.DefaultTokenPath(); err == nil {
+			if _, err := os.Stat(def); err == nil {
+				tokenFile = def
+			}
+		}
+	}
 	switch {
 	case apiKey != "" && tokenFile != "":
 		resp.Diagnostics.AddError("Conflicting Hevy credentials",
@@ -147,23 +160,35 @@ func (p *hevyProvider) Configure(ctx context.Context, req provider.ConfigureRequ
 				"Exactly one is allowed: remove one of them.")
 	case apiKey == "" && tokenFile == "":
 		resp.Diagnostics.AddError("Missing Hevy credentials",
-			"Set exactly one of api_key (or the "+EnvAPIKey+" environment variable) or token_file (or "+EnvTokenFile+"). "+
+			"Set exactly one of api_key (or the "+EnvAPIKey+" environment variable) or token_file (or "+EnvTokenFile+"; "+
+				"default ~/.config/hevy/token.json, written by hevy-login). "+
 				"Personal API keys are on https://developers.hevy.com/api-key (Hevy Pro).")
-	case tokenFile != "":
-		resp.Diagnostics.AddAttributeError(path.Root("token_file"), "OAuth is not implemented yet",
-			"token_file authentication is planned for a later release of this provider. Use api_key (or "+EnvAPIKey+") for now.")
 	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	client, err := hevy.New(hevy.Options{
+	opts := hevy.Options{
 		BaseURL:    baseURL,
 		APIKey:     apiKey,
 		UserAgent:  hevy.UserAgent(p.version),
 		HTTPClient: p.httpClient,
 		Retry:      p.retry,
-	})
+	}
+	if apiKey == "" {
+		tokenFile, err := expandHome(tokenFile)
+		if err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("token_file"), "Invalid token_file", err.Error())
+			return
+		}
+		if _, err := os.Stat(tokenFile); err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("token_file"), "Cannot read the OAuth token file",
+				"Run hevy-login to create "+tokenFile+" ("+err.Error()+").")
+			return
+		}
+		opts.TokenSource = hevy.NewTokenSource(tokenFile, valueOrEnv(cfg.AuthURL, EnvAuthURL), p.httpClient)
+	}
+	client, err := hevy.New(opts)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to create the Hevy client", err.Error())
 		return
@@ -189,6 +214,18 @@ func (p *hevyProvider) Resources(context.Context) []func() resource.Resource {
 		NewRoutineFolderResource,
 		NewRoutineResource,
 	}
+}
+
+// expandHome expands a leading ~/ in a path.
+func expandHome(p string) (string, error) {
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, strings.TrimPrefix(p, "~")), nil
+	}
+	return p, nil
 }
 
 func valueOrEnv(v types.String, env string) string {

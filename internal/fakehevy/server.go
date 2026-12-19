@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -38,6 +39,7 @@ type Server struct {
 
 	mu            sync.Mutex
 	apiKey        string
+	bearerOK      func(string) bool
 	user          User
 	templates     []Template
 	notes         []PinnedNote
@@ -67,6 +69,10 @@ type Option func(*Server)
 
 // WithAPIKey sets the key the server accepts in the api-key header.
 func WithAPIKey(k string) Option { return func(s *Server) { s.apiKey = k } }
+
+// WithBearer makes the server also accept "Authorization: Bearer <t>" when
+// ok(t) is true (OAuth tests; see AuthWorker.ValidAccess).
+func WithBearer(ok func(string) bool) Option { return func(s *Server) { s.bearerOK = ok } }
 
 // WithUser replaces the default user.
 func WithUser(u User) Option { return func(s *Server) { s.user = u } }
@@ -153,10 +159,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	key := s.apiKey
+	key, bearerOK := s.apiKey, s.bearerOK
 	s.mu.Unlock()
 
-	if r.Header.Get("api-key") != key {
+	if tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && bearerOK != nil {
+		if !bearerOK(tok) {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid or expired token"})
+			return
+		}
+	} else if r.Header.Get("api-key") != key {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid API key"})
 		return
 	}
