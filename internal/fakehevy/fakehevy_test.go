@@ -3,6 +3,7 @@ package fakehevy_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Graham-M/terraform-provider-hevy/internal/fakehevy"
@@ -82,5 +83,101 @@ func TestNoDeleteRoutesExist(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Errorf("DELETE status %d, want 405 (the real API has no DELETE for templates)", resp.StatusCode)
+	}
+}
+
+func send(t *testing.T, f *fakehevy.Server, method, path, body string) (int, map[string]any) {
+	t.Helper()
+	req, _ := http.NewRequest(method, f.URL+path, strings.NewReader(body))
+	req.Header.Set("api-key", fakehevy.TestAPIKey)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+func TestRoutineEndpoints(t *testing.T) {
+	f := fakehevy.New(t)
+	f.AddFolder("F")
+	const body = `{"routine":{"title":"A","folder_id":1,"notes":"n","exercises":[{"exercise_template_id":"TEST0001","pinned_notes":[{"content":"p"}],
+	  "sets":[{"type":"normal","weight_kg":62.5,"reps":5,"rep_range":{"start":3,"end":5}}]}]}}`
+	code, out := send(t, f, "POST", "/v1/routines", body)
+	rt, _ := out["routine"].(map[string]any)
+	if code != 201 || rt == nil || rt["id"] == nil || rt["title"] != "A" || rt["folder_id"].(float64) != 1 {
+		t.Fatalf("POST: %d %v", code, out)
+	}
+	if _, has := rt["notes"]; has {
+		t.Error("the documented Routine response has no routine notes")
+	}
+	ex := rt["exercises"].([]any)[0].(map[string]any)
+	if ex["title"] != "Bench Press (Barbell)" || ex["notes"] != "p" || len(ex["pinned_notes"].([]any)) != 1 {
+		t.Errorf("exercise shape: %v", ex)
+	}
+	set := ex["sets"].([]any)[0].(map[string]any)
+	if set["weight_kg"].(float64) != 62.5 || set["distance_meters"] != nil || set["rep_range"].(map[string]any)["end"].(float64) != 5 {
+		t.Errorf("set shape: %v", set)
+	}
+	id := rt["id"].(string)
+
+	if code, out = send(t, f, "GET", "/v1/routines/"+id, ""); code != 200 || out["routine"] == nil {
+		t.Errorf("GET: %d %v", code, out)
+	}
+	// PUT replaces the whole routine, and may move it back to the default folder.
+	code, out = send(t, f, "PUT", "/v1/routines/"+id, `{"routine":{"title":"B","folder_id":null,"exercises":[{"exercise_template_id":"TEST0002","sets":[{"type":"warmup","reps":3}]}]}}`)
+	rt, _ = out["routine"].(map[string]any)
+	if code != 200 || rt["title"] != "B" || rt["folder_id"] != nil || len(rt["exercises"].([]any)) != 1 {
+		t.Errorf("PUT: %d %v", code, out)
+	}
+	if got := f.Routines(); len(got) != 1 || got[0].Exercises[0].ExerciseTemplateID != "TEST0002" {
+		t.Errorf("stored: %+v", got)
+	}
+	// No DELETE route, exactly like the real API.
+	if code, _ = send(t, f, "DELETE", "/v1/routines/"+id, ""); code != http.StatusMethodNotAllowed {
+		t.Errorf("DELETE: %d, want 405", code)
+	}
+	if code, _ = send(t, f, "GET", "/v1/routines/nope", ""); code != 404 {
+		t.Errorf("GET missing: %d", code)
+	}
+	if code, _ = send(t, f, "PUT", "/v1/routines/nope", `{"routine":{"title":"x","exercises":[]}}`); code != 404 {
+		t.Errorf("PUT missing: %d", code)
+	}
+}
+
+func TestRoutineBadRequests(t *testing.T) {
+	f := fakehevy.New(t)
+	for name, body := range map[string]string{
+		"not json":         `{`,
+		"no title":         `{"routine":{"exercises":[]}}`,
+		"no exercises":     `{"routine":{"title":"x"}}`,
+		"unknown template": `{"routine":{"title":"x","exercises":[{"exercise_template_id":"NOPE","sets":[]}]}}`,
+		"unknown folder":   `{"routine":{"title":"x","folder_id":99,"exercises":[]}}`,
+		"bad set type":     `{"routine":{"title":"x","exercises":[{"exercise_template_id":"TEST0001","sets":[{"type":"heavy"}]}]}}`,
+		"fractional reps":  `{"routine":{"title":"x","exercises":[{"exercise_template_id":"TEST0001","sets":[{"type":"normal","reps":1.5}]}]}}`,
+		"empty note":       `{"routine":{"title":"x","exercises":[{"exercise_template_id":"TEST0001","pinned_notes":[{"content":""}],"sets":[]}]}}`,
+	} {
+		if code, _ := send(t, f, "POST", "/v1/routines", body); code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", name, code)
+		}
+	}
+	if n := len(f.Routines()); n != 0 {
+		t.Errorf("%d routines stored from bad requests", n)
+	}
+}
+
+func TestRoutineListPagination(t *testing.T) {
+	f := fakehevy.New(t)
+	for i := 0; i < 23; i++ {
+		send(t, f, "POST", "/v1/routines", `{"routine":{"title":"R","exercises":[]}}`)
+	}
+	_, out := send(t, f, "GET", "/v1/routines?page=3&pageSize=10", "")
+	if out["page_count"].(float64) != 3 || len(out["routines"].([]any)) != 3 {
+		t.Errorf("page 3: %v", out)
+	}
+	if code, _ := send(t, f, "GET", "/v1/routines?pageSize=11", ""); code != 400 {
+		t.Errorf("pageSize 11: %d, want 400 (max 10)", code)
 	}
 }

@@ -6,7 +6,8 @@
 // body measurements here, and must reproduce the real API's
 // semantics:
 //
-//   - routines, routine folders, custom exercise templates and body
+//   - routines (list, POST, GET, PUT; PUT replaces the whole routine),
+//     routine folders, custom exercise templates and body
 //     measurements can never be deleted (no DELETE route at all, so a
 //     DELETE gets 405 like the real thing);
 //   - routine folders cannot be updated (no PUT route);
@@ -35,16 +36,20 @@ type Server struct {
 	http *httptest.Server
 	mux  *http.ServeMux
 
-	mu         sync.Mutex
-	apiKey     string
-	user       User
-	templates  []Template
-	notes      []PinnedNote
-	folders    []Folder
-	nextNote   int
-	nextFolder int
-	requests   []Request
-	faults     []fault
+	mu            sync.Mutex
+	apiKey        string
+	user          User
+	templates     []Template
+	notes         []PinnedNote
+	folders       []Folder
+	routines      []Routine
+	nextNote      int
+	nextFolder    int
+	nextRoutine   int
+	routineWrites int
+	routineQuirks bool
+	requests      []Request
+	faults        []fault
 }
 
 // Request records one request the server saw.
@@ -94,6 +99,7 @@ func (s *Server) routes() {
 	s.templateRoutes()
 	s.pinnedNoteRoutes()
 	s.folderRoutes()
+	s.routineRoutes()
 }
 
 // Requests returns a copy of every request seen so far.
