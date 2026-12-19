@@ -110,9 +110,8 @@ a delete. Tidy the leftover in the Hevy app.
 
 ## 6. The Terragrunt week
 
-[`examples/terragrunt-week/`](examples/terragrunt-week/README.md) is a Push /
-Pull / Legs / Upper / Lower / Conditioning / Rest week, plus a deload copy at
-60% weights.
+[`examples/terragrunt-week/`](examples/terragrunt-week/README.md) is four
+training days (Upper / Lower / Upper / Lower), one folder per day.
 
 Terragrunt always runs `terraform init`, and `init` does not work with
 `dev_overrides` for a provider that is not on the registry yet. For this step
@@ -138,25 +137,18 @@ provider_installation {
 }
 ```
 
-Then, with a throwaway prefix and local state (no S3 bucket needed yet):
+Then:
 
 ```sh
-cd examples/terragrunt-week/live/prod
-export HEVY_TITLE_PREFIX="tryout - " HEVY_LOCAL_STATE=1
-terragrunt run --all plan        # folder + six routines; Sunday is a rest day, nothing planned
+cd examples/terragrunt-week
+terragrunt run --all plan        # four routines
 terragrunt run --all apply
 terragrunt run --all plan        # no changes
 ```
 
-Try the deload week the same way from `live/deload`. When you are happy, drop
-`HEVY_TITLE_PREFIX`, set the bucket and region in `root.hcl` and unset
-`HEVY_LOCAL_STATE`. Remember `terragrunt run --all destroy` renames every
-routine and abandons both folders.
-
 Hevy limits how fast you can write: 40 routine creates and 20 routine updates
-per five minutes per account, and 20 folder creates. A whole week is well inside
-that, but running the prod and deload weeks back to back is close to the
-update limit. The provider backs off and retries on `429`, so it slows down
+per five minutes per account, and 20 folder creates. A week is well inside
+that. The provider backs off and retries on `429`, so it slows down
 rather than failing.
 
 ## OAuth instead of an API key

@@ -108,7 +108,7 @@ locals {
 }
 ```
 
-Want a whole week, with a deload copy at 60%? See
+Prefer one folder per training day? See the Terragrunt version in
 [`examples/terragrunt-week`](examples/terragrunt-week). Full reference:
 [docs/](docs/).
 
