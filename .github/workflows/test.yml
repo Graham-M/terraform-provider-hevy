@@ -21,6 +21,12 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # Without a Terraform on PATH, terraform-plugin-testing downloads one
+      # for every test case, which pushed the suite past the go test timeout.
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.10.3
+          terraform_wrapper: false
       - name: go build
         run: go build ./...
       - name: go vet
@@ -45,7 +51,9 @@ jobs:
           # no real credentials can leak in.
           HEVY_API_KEY: ""
           HEVY_BASE_URL: ""
-        run: go test -race -count=1 ./...
+        run: |
+          export TF_ACC_TERRAFORM_PATH="$(command -v terraform)"
+          go test -race -count=1 -timeout 15m ./...
       - name: docs are up to date
         run: |
           go generate .
