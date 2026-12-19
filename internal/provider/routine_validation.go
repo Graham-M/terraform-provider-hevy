@@ -16,8 +16,11 @@ import (
 // single place to change if Hevy disagrees: the resource documentation is
 // generated from it.
 //
-// "required" lists the fields every set of that type must have. reps may be
-// replaced by rep_range, since routines often prescribe a range, not a number.
+// The table only FORBIDS fields that do not belong to a type; it never
+// REQUIRES one. Hevy routines routinely leave weight (or reps, duration...)
+// blank to be filled in during the workout, or prescribe a rep_range instead
+// of reps. For rep-based types reps and rep_range are alternatives: either
+// may be given, not both.
 
 type setField uint8
 
@@ -50,24 +53,22 @@ func (s setField) names() []string {
 	return out
 }
 
-type typeRule struct{ allowed, required setField }
-
 // exerciseTypeRules maps an exercise template type to the set fields it takes.
 // The first eight are the CustomExerciseType enum of the OpenAPI document (the
 // types custom exercises can have, and which built-ins share). The last two
 // are the Hevy app's stair-machine types, the only users of custom_metric
 // ("floors or steps" in the document); their names are not in the document.
-var exerciseTypeRules = map[string]typeRule{
-	"weight_reps":              {fWeight | fReps, fWeight | fReps},
-	"reps_only":                {fReps, fReps},
-	"bodyweight_reps":          {fReps, fReps},
-	"bodyweight_assisted_reps": {fWeight | fReps, fWeight | fReps},
-	"duration":                 {fDuration, fDuration},
-	"weight_duration":          {fWeight | fDuration, fWeight | fDuration},
-	"distance_duration":        {fDistance | fDuration, fDistance | fDuration},
-	"short_distance_weight":    {fDistance | fWeight, fDistance | fWeight},
-	"floors_duration":          {fCustom | fDuration, fCustom | fDuration},
-	"steps_duration":           {fCustom | fDuration, fCustom | fDuration},
+var exerciseTypeRules = map[string]setField{
+	"weight_reps":              fWeight | fReps,
+	"reps_only":                fReps,
+	"bodyweight_reps":          fReps,
+	"bodyweight_assisted_reps": fWeight | fReps,
+	"duration":                 fDuration,
+	"weight_duration":          fWeight | fDuration,
+	"distance_duration":        fDistance | fDuration,
+	"short_distance_weight":    fDistance | fWeight,
+	"floors_duration":          fCustom | fDuration,
+	"steps_duration":           fCustom | fDuration,
 }
 
 // exerciseTypeTable renders the table as Markdown for the resource docs.
@@ -78,15 +79,15 @@ func exerciseTypeTable() string {
 	}
 	sort.Strings(keys)
 	var b strings.Builder
-	b.WriteString("| Exercise type | Required in every set | Not allowed |\n|---|---|---|\n")
+	b.WriteString("| Exercise type | Allowed set fields | Not allowed |\n|---|---|---|\n")
 	all := fWeight | fReps | fDistance | fDuration | fCustom
 	for _, k := range keys {
-		r := exerciseTypeRules[k]
-		req := strings.Join(r.required.names(), ", ")
-		if r.required&fReps != 0 {
-			req = strings.Replace(req, "reps", "reps (or rep_range)", 1)
+		allowed := exerciseTypeRules[k]
+		a := strings.Join(allowed.names(), ", ")
+		if allowed&fReps != 0 {
+			a = strings.Replace(a, "reps", "reps or rep_range", 1)
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", k, req, strings.Join((all&^r.allowed).names(), ", "))
+		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", k, a, strings.Join((all&^allowed).names(), ", "))
 	}
 	return b.String()
 }
@@ -116,33 +117,25 @@ type setPresence struct {
 
 // checkSet returns one message per problem with a set of the given exercise
 // type. Fields whose value is not known yet are never reported. ok is false
-// when the type is not in the table (nothing can be checked).
+// when the type is not in the table (nothing can be checked). Nothing is ever
+// reported as missing, only as not belonging to the type (or reps together
+// with rep_range).
 func checkSet(exType string, p setPresence) (problems []string, ok bool) {
-	rule, ok := exerciseTypeRules[exType]
+	allowed, ok := exerciseTypeRules[exType]
 	if !ok {
 		return nil, false
 	}
 	got := map[setField]presence{fWeight: p.weight, fReps: p.reps, fDistance: p.distance, fDuration: p.duration, fCustom: p.custom}
 	for _, n := range setFieldNames {
-		if got[n.f] == present && rule.allowed&n.f == 0 {
-			problems = append(problems, fmt.Sprintf("%s is not used by %s exercises; they take %s", n.name, exType, strings.Join(rule.allowed.names(), " and ")))
+		if got[n.f] == present && allowed&n.f == 0 {
+			problems = append(problems, fmt.Sprintf("%s is not used by %s exercises; they take %s", n.name, exType, strings.Join(allowed.names(), " and ")))
 		}
 	}
-	if p.repRange == present && rule.allowed&fReps == 0 {
-		problems = append(problems, fmt.Sprintf("rep_range is not used by %s exercises; they take %s", exType, strings.Join(rule.allowed.names(), " and ")))
+	if p.repRange == present && allowed&fReps == 0 {
+		problems = append(problems, fmt.Sprintf("rep_range is not used by %s exercises; they take %s", exType, strings.Join(allowed.names(), " and ")))
 	}
-	for _, n := range setFieldNames {
-		if rule.required&n.f == 0 || got[n.f] != absent {
-			continue
-		}
-		if n.f == fReps && p.repRange != absent {
-			continue // rep_range stands in for reps (or may still turn out to be set)
-		}
-		extra := ""
-		if n.f == fReps {
-			extra = " (or rep_range)"
-		}
-		problems = append(problems, fmt.Sprintf("%s%s is required for %s exercises", n.name, extra, exType))
+	if p.reps == present && p.repRange == present && allowed&fReps != 0 {
+		problems = append(problems, "reps and rep_range cannot both be set; use reps for a fixed number or rep_range for a range")
 	}
 	return problems, true
 }
