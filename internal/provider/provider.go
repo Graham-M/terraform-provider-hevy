@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/function"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
@@ -35,7 +36,10 @@ const (
 	EnvBaseURL   = "HEVY_BASE_URL"
 )
 
-var _ provider.Provider = (*hevyProvider)(nil)
+var (
+	_ provider.Provider              = (*hevyProvider)(nil)
+	_ provider.ProviderWithFunctions = (*hevyProvider)(nil)
+)
 
 type hevyProvider struct {
 	version string
@@ -205,11 +209,23 @@ func (p *hevyProvider) DataSources(context.Context) []func() datasource.DataSour
 		NewExerciseTemplateDataSource,
 		NewExerciseTemplatesDataSource,
 		NewRoutineFolderDataSource,
+		NewExerciseHistoryDataSource,
+	}
+}
+
+func (p *hevyProvider) Functions(context.Context) []func() function.Function {
+	return []func() function.Function{
+		NewLbToKgFunction,
+		NewRoundToFunction,
+		NewE1rmFunction,
+		NewProgressFunction,
 	}
 }
 
 func (p *hevyProvider) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		NewBodyMeasurementResource,
+		NewExerciseTemplateResource,
 		NewPinnedNoteResource,
 		NewRoutineFolderResource,
 		NewRoutineResource,
