@@ -2,8 +2,8 @@
 //
 // It is an httptest server, so tests never touch api.hevyapp.com. Endpoints
 // are added in per-area files (user.go, templates.go, ...) that register
-// themselves in routes(). Later milestones add routines, routine folders,
-// pinned notes and body measurements here, and must reproduce the real API's
+// themselves in routes(). Later milestones add routines and
+// body measurements here, and must reproduce the real API's
 // semantics:
 //
 //   - routines, routine folders, custom exercise templates and body
@@ -35,12 +35,16 @@ type Server struct {
 	http *httptest.Server
 	mux  *http.ServeMux
 
-	mu        sync.Mutex
-	apiKey    string
-	user      User
-	templates []Template
-	requests  []Request
-	faults    []fault
+	mu         sync.Mutex
+	apiKey     string
+	user       User
+	templates  []Template
+	notes      []PinnedNote
+	folders    []Folder
+	nextNote   int
+	nextFolder int
+	requests   []Request
+	faults     []fault
 }
 
 // Request records one request the server saw.
@@ -88,6 +92,8 @@ func New(t testing.TB, opts ...Option) *Server {
 func (s *Server) routes() {
 	s.userRoutes()
 	s.templateRoutes()
+	s.pinnedNoteRoutes()
+	s.folderRoutes()
 }
 
 // Requests returns a copy of every request seen so far.
