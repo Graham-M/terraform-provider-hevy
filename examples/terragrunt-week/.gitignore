@@ -1,0 +1,3 @@
+# Terragrunt scratch and practice state.
+.terragrunt-cache/
+.local-state/

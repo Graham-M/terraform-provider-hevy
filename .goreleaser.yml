@@ -1,0 +1,92 @@
+# Release config, following HashiCorp's terraform-provider-scaffolding-framework.
+# Run by .github/workflows/release.yml on a v* tag. Check locally with
+#   goreleaser check
+#   goreleaser release --snapshot --clean --skip=sign,publish
+version: 2
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: provider
+    binary: "{{ .ProjectName }}_v{{ .Version }}"
+    env:
+      - CGO_ENABLED=0
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
+    ldflags:
+      - "-s -w -X main.version={{.Version}}"
+    goos:
+      - freebsd
+      - windows
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - "386"
+      - arm
+      - arm64
+    ignore:
+      - goos: darwin
+        goarch: "386"
+
+  # Not used by the registry; shipped alongside for the OAuth sign-in step.
+  - id: hevy-login
+    main: ./cmd/hevy-login
+    binary: hevy-login
+    env:
+      - CGO_ENABLED=0
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
+    ldflags:
+      - "-s -w"
+    goos:
+      - windows
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  # The registry wants terraform-provider-hevy_<version>_<os>_<arch>.zip.
+  - id: provider
+    ids: [provider]
+    formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+  - id: hevy-login
+    ids: [hevy-login]
+    formats: [zip]
+    name_template: "hevy-login_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  extra_files:
+    - glob: "terraform-registry-manifest.json"
+      name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
+  name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
+  algorithm: sha256
+
+signs:
+  - artifacts: checksum
+    args:
+      # GPG_FINGERPRINT is set by the release workflow (ghaction-import-gpg).
+      - "--batch"
+      - "--local-user"
+      - "{{ .Env.GPG_FINGERPRINT }}"
+      - "--output"
+      - "${signature}"
+      - "--detach-sign"
+      - "${artifact}"
+
+release:
+  extra_files:
+    - glob: "terraform-registry-manifest.json"
+      name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
+  # Publish immediately; the registry ingests tagged releases.
+  draft: false
+
+changelog:
+  disable: true
