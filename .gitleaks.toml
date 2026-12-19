@@ -1,0 +1,9 @@
+# Gitleaks configuration. Start from the upstream default ruleset.
+title = "terraform-provider-hevy"
+
+[extend]
+useDefault = true
+
+# Hevy API keys are bare UUIDs, which generic rules cannot recognise. They are
+# caught by scripts/denylist-check.sh, which greps for the exact key value
+# (see README "Secrets").

@@ -1,0 +1,32 @@
+# Secrets and state: never commit these.
+token.json
+**/token.json
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+crash.log
+crash.*.log
+.env
+.env.*
+*.tfvars
+*.tfvars.json
+*.auto.tfvars
+.hevy-denylist*
+
+# Build output
+dist/
+/terraform-provider-hevy
+*.exe
+*.test
+*.out
+coverage.*
+
+# Generator scratch (see internal/hevy/generate.go)
+internal/hevy/openapi.fixed.json
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
