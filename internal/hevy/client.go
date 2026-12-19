@@ -61,9 +61,12 @@ type Options struct {
 	BaseURL string
 	// APIKey is sent as the "api-key" header. Ignored when Auth is set.
 	APIKey string
-	// Auth, when set, replaces the api-key header (used for OAuth bearer
-	// tokens in a later milestone).
+	// Auth, when set, replaces the api-key header.
 	Auth api.RequestEditorFn
+	// TokenSource, when set, authenticates with OAuth bearer tokens from a
+	// shared token file and retries once, with a refreshed token, after a
+	// 401. It replaces APIKey and Auth.
+	TokenSource *TokenSource
 	// UserAgent is the full User-Agent value. Defaults to
 	// UserAgent("dev").
 	UserAgent string
@@ -87,7 +90,7 @@ type Client struct {
 
 // New builds a Client.
 func New(opts Options) (*Client, error) {
-	if opts.APIKey == "" && opts.Auth == nil {
+	if opts.APIKey == "" && opts.Auth == nil && opts.TokenSource == nil {
 		return nil, errors.New("hevy: an API key (or other authenticator) is required")
 	}
 	base := opts.BaseURL
@@ -103,6 +106,11 @@ func New(opts Options) (*Client, error) {
 		doer = &http.Client{Timeout: 60 * time.Second}
 	}
 	auth := opts.Auth
+	var wrapped api.HttpRequestDoer = newRetryDoer(doer, opts.Retry)
+	if opts.TokenSource != nil {
+		auth = opts.TokenSource.Authorize
+		wrapped = &reauthDoer{next: wrapped, ts: opts.TokenSource}
+	}
 	if auth == nil {
 		key := opts.APIKey
 		auth = func(_ context.Context, req *http.Request) error {
@@ -111,7 +119,7 @@ func New(opts Options) (*Client, error) {
 		}
 	}
 	gen, err := api.NewClientWithResponses(strings.TrimRight(base, "/"),
-		api.WithHTTPClient(newRetryDoer(doer, opts.Retry)),
+		api.WithHTTPClient(wrapped),
 		api.WithRequestEditorFn(func(ctx context.Context, req *http.Request) error {
 			req.Header.Set("User-Agent", ua)
 			req.Header.Set("Accept", "application/json")
