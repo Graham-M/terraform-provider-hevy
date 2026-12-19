@@ -179,12 +179,14 @@ func (p *hevyProvider) DataSources(context.Context) []func() datasource.DataSour
 		NewUserDataSource,
 		NewExerciseTemplateDataSource,
 		NewExerciseTemplatesDataSource,
+		NewRoutineFolderDataSource,
 	}
 }
 
 func (p *hevyProvider) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewPinnedNoteResource,
+		NewRoutineFolderResource,
 	}
 }
 
