@@ -62,13 +62,16 @@ type wireRepRangeReq struct {
 }
 
 type wireSetReq struct {
-	Type            string           `json:"type"`
-	WeightKg        *float64         `json:"weight_kg"`
-	Reps            *int64           `json:"reps"`
-	DistanceMeters  *int64           `json:"distance_meters"`
-	DurationSeconds *int64           `json:"duration_seconds"`
-	CustomMetric    *float64         `json:"custom_metric"`
-	RepRange        *wireRepRangeReq `json:"rep_range"`
+	Type            string   `json:"type"`
+	WeightKg        *float64 `json:"weight_kg"`
+	Reps            *int64   `json:"reps"`
+	DistanceMeters  *int64   `json:"distance_meters"`
+	DurationSeconds *int64   `json:"duration_seconds"`
+	CustomMetric    *float64 `json:"custom_metric"`
+	// The OpenAPI document marks rep_range nullable, but the live PUT
+	// /v1/routines/{id} rejects null with "Expected object, received null"
+	// (POST accepts it), so leave it out when unset.
+	RepRange *wireRepRangeReq `json:"rep_range,omitempty"`
 }
 
 type wireNoteReq struct {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -163,6 +164,29 @@ func (s *Server) validateRoutine(in routineInput) (Routine, string) {
 	return r, ""
 }
 
+// nullRepRanges counts sets in a routine body that send "rep_range": null.
+func nullRepRanges(body []byte) int {
+	var raw struct {
+		Routine struct {
+			Exercises []struct {
+				Sets []map[string]json.RawMessage `json:"sets"`
+			} `json:"exercises"`
+		} `json:"routine"`
+	}
+	if json.Unmarshal(body, &raw) != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range raw.Routine.Exercises {
+		for _, st := range e.Sets {
+			if v, ok := st["rep_range"]; ok && string(bytes.TrimSpace(v)) == "null" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 func decodeBody(r *http.Request, v any) bool {
 	dec := json.NewDecoder(r.Body)
 	return dec.Decode(v) == nil
@@ -318,8 +342,19 @@ func (s *Server) routineRoutes() {
 	})
 
 	s.mux.HandleFunc("PUT /v1/routines/{routineId}", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "Invalid request body")
+			return
+		}
+		// Like the live API (2026-12-19): PUT rejects "rep_range": null even
+		// though the OpenAPI document marks it nullable. POST accepts it.
+		if n := nullRepRanges(body); n > 0 {
+			writeError(w, http.StatusBadRequest, strings.TrimSpace(strings.Repeat("Expected object, received null. ", n)))
+			return
+		}
 		var in routineInput
-		if !decodeBody(r, &in) {
+		if json.Unmarshal(body, &in) != nil {
 			writeError(w, http.StatusBadRequest, "Invalid request body")
 			return
 		}

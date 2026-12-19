@@ -159,8 +159,9 @@ func TestRoutineRequestBodies(t *testing.T) {
 	if rr := s1["rep_range"].(map[string]any); rr["start"].(float64) != 1 || rr["end"].(float64) != 8 {
 		t.Errorf("rep_range: %v", rr)
 	}
-	if v, has := s0["rep_range"]; !has || v != nil {
-		t.Errorf("unset rep_range must be null: %v", s0)
+	// The live PUT rejects "rep_range": null, so an unset range is omitted.
+	if v, has := s0["rep_range"]; has {
+		t.Errorf("unset rep_range must be omitted, got %v", v)
 	}
 }
 
