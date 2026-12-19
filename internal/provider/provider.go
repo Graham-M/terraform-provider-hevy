@@ -187,6 +187,7 @@ func (p *hevyProvider) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewPinnedNoteResource,
 		NewRoutineFolderResource,
+		NewRoutineResource,
 	}
 }
 

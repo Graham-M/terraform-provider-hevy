@@ -13,6 +13,8 @@ import (
 // resourceBase holds the configured client for a resource.
 type resourceBase struct {
 	client *hevy.Client
+	// destroyMode is the provider's destroy_mode (rename or abandon).
+	destroyMode string
 }
 
 func (b *resourceBase) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -27,6 +29,7 @@ func (b *resourceBase) Configure(_ context.Context, req resource.ConfigureReques
 		return
 	}
 	b.client = d.Client
+	b.destroyMode = d.DestroyMode
 }
 
 // requireClient adds an error and returns false if the provider is not configured.

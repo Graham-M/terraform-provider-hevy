@@ -1,0 +1,55 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{ tffile .ExampleFile }}
+{{- end }}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Plan-time validation
+
+The provider looks up each exercise template and checks every set against its exercise type, so a mistake such as a `duration_seconds` on a `weight_reps` exercise fails `terraform plan` (naming the routine, exercise and set) rather than at apply time. An unknown exercise template ID is an error too.
+
+| Exercise type | Required in every set | Not allowed |
+|---|---|---|
+| `bodyweight_assisted_reps` | weight_kg, reps (or rep_range) | distance_meters, duration_seconds, custom_metric |
+| `bodyweight_reps` | reps (or rep_range) | weight_kg, distance_meters, duration_seconds, custom_metric |
+| `distance_duration` | distance_meters, duration_seconds | weight_kg, reps, custom_metric |
+| `duration` | duration_seconds | weight_kg, reps, distance_meters, custom_metric |
+| `floors_duration` | duration_seconds, custom_metric | weight_kg, reps, distance_meters |
+| `reps_only` | reps (or rep_range) | weight_kg, distance_meters, duration_seconds, custom_metric |
+| `short_distance_weight` | weight_kg, distance_meters | reps, duration_seconds, custom_metric |
+| `steps_duration` | duration_seconds, custom_metric | weight_kg, reps, distance_meters |
+| `weight_duration` | weight_kg, duration_seconds | reps, distance_meters, custom_metric |
+| `weight_reps` | weight_kg, reps (or rep_range) | distance_meters, duration_seconds, custom_metric |
+
+`rep_range` is only allowed where `reps` is. Exercise types not in this table are not checked, and neither are values that are not known until apply (they are checked again when Terraform plans just before applying).
+
+## How updates and drift work
+
+Every update sends the complete list of exercises, because the Hevy API replaces the routine. The configuration is therefore the whole truth: an exercise or set added in the Hevy app shows up as drift and is removed by the next apply. Moving a routine to another folder (`folder_id`) is an in-place update.
+
+Hevy returns unset numbers as `null`, and sometimes `0`, `""` or `{start = 0, end = 0}`; the provider treats these as "not set", so a routine written without a value never shows a spurious diff. The documented routine response has no routine-level notes, so `notes` is not refreshed and changes made to it in the app are not detected.
+
+## Hevy limits
+
+Free accounts can have 4 routines. Hevy limits routine updates to 20 per 5 minutes and creates to 40 per 5 minutes. The provider retries with backoff, but a very large apply can still hit the limit; if it does, apply again after a few minutes.
+{{- if .HasImport }}
+
+## Import
+
+Import is supported using the following syntax:
+
+{{ codefile "shell" .ImportFile }}
+{{- end }}
